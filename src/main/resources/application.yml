@@ -1,0 +1,18 @@
+demo:
+  auth:
+    tokens:
+      - value: ${DEMO_TOKEN_ALICE:}
+        user-id: user-alice
+        authorities:
+          - TRANSACTIONS_READ
+      - value: ${DEMO_TOKEN_BOB:}
+        user-id: user-bob
+        authorities:
+          - TRANSACTIONS_READ
+      - value: ${DEMO_TOKEN_EMPTY:}
+        user-id: user-empty
+        authorities:
+          - TRANSACTIONS_READ
+      - value: ${DEMO_TOKEN_NO_PERMISSION:}
+        user-id: user-restricted
+        authorities: []

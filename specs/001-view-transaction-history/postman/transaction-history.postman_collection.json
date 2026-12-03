@@ -1,0 +1,417 @@
+{
+  "info": {
+    "_postman_id": "c70d10ac-2ee7-4a46-9e42-953d603df385",
+    "name": "Transaction History Query",
+    "description": "Manual verification collection for the standalone demo. Set baseUrl and copy the environment-configured demo Bearer tokens into the token variables before running. Demo tokens are not production credentials.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:8080" },
+    { "key": "transactionsPath", "value": "/api/v1/transactions" },
+    { "key": "accessToken", "value": "SET_FROM_DEMO_TOKEN_ALICE" },
+    { "key": "otherUserId", "value": "user-bob" },
+    { "key": "emptyUserToken", "value": "SET_FROM_DEMO_TOKEN_EMPTY" },
+    { "key": "noPermissionToken", "value": "SET_FROM_DEMO_TOKEN_NO_PERMISSION" }
+  ],
+  "item": [
+    {
+      "name": "Success and pagination",
+      "item": [
+        {
+          "name": "Default page",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{transactionsPath}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "const body = pm.response.json();",
+                  "pm.test('Default pagination and response shape', function () {",
+                  "  pm.expect(body.page).to.eql(0);",
+                  "  pm.expect(body.size).to.eql(20);",
+                  "  pm.expect(body.totalElements).to.be.a('number');",
+                  "  pm.expect(body.totalPages).to.be.a('number');",
+                  "  pm.expect(body.transactions).to.be.an('array');",
+                  "  pm.expect(body.transactions.length).to.be.at.most(20);",
+                  "});",
+                  "pm.test('Only public, masked transaction fields are returned', function () {",
+                  "  body.transactions.forEach(function (tx) {",
+                  "    const allowed = ['publicId', 'timestamp', 'amount', 'currency', 'type', 'description', 'status', 'maskedAccount'].sort();",
+                  "    pm.expect(Object.keys(tx).sort()).to.eql(allowed);",
+                  "    pm.expect(tx.maskedAccount).to.match(/[*•●Xx]{2,}/);",
+                  "  });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Explicit page and stable ordering",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{transactionsPath}}?page=0&size=5"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200 and requested pagination', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.page).to.eql(0);",
+                  "  pm.expect(body.size).to.eql(5);",
+                  "  pm.expect(body.transactions).to.be.an('array').and.have.length.at.most(5);",
+                  "  pm.expect(body.totalElements).to.be.a('number');",
+                  "  pm.expect(body.totalPages).to.be.a('number');",
+                  "});",
+                  "pm.test('Newest first; public ID ascending for equal timestamps', function () {",
+                  "  const items = pm.response.json().transactions;",
+                  "  for (let i = 1; i < items.length; i++) {",
+                  "    const previous = new Date(items[i - 1].timestamp).getTime();",
+                  "    const current = new Date(items[i].timestamp).getTime();",
+                  "    pm.expect(previous).to.be.at.least(current);",
+                  "    if (previous === current) pm.expect(items[i - 1].publicId.localeCompare(items[i].publicId)).to.be.at.most(0);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Maximum valid page size",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{transactionsPath}}?page=0&size=100"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200; size 100 is accepted', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.page).to.eql(0);",
+                  "  pm.expect(body.size).to.eql(100);",
+                  "  pm.expect(body.transactions).to.be.an('array').and.have.length.at.most(100);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Page beyond the end",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{transactionsPath}}?page=999&size=20"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Out-of-range page is empty with valid totals', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.page).to.eql(999);",
+                  "  pm.expect(body.size).to.eql(20);",
+                  "  pm.expect(body.transactions).to.eql([]);",
+                  "  pm.expect(body.totalElements).to.be.a('number');",
+                  "  pm.expect(body.totalPages).to.be.a('number');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "User with no transactions",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{transactionsPath}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                { "key": "token", "value": "{{emptyUserToken}}", "type": "string" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Empty history is a successful empty result', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.transactions).to.eql([]);",
+                  "  pm.expect(body.totalElements).to.eql(0);",
+                  "  pm.expect(body.totalPages).to.eql(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Isolation and access control",
+      "item": [
+        {
+          "name": "Save User A history for comparison",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{transactionsPath}}?page=0&size=100"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200; save User A results', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.collectionVariables.set('userAHistoryForComparison', JSON.stringify({ transactions: body.transactions, totalElements: body.totalElements, totalPages: body.totalPages }));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ignore supplied other user ID",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{transactionsPath}}?page=0&size=100&userId={{otherUserId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200; supplied userId does not change the result', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  const saved = JSON.parse(pm.collectionVariables.get('userAHistoryForComparison') || 'null');",
+                  "  pm.expect(saved, 'Run Save User A history for comparison first').to.not.be.null;",
+                  "  pm.expect({ transactions: body.transactions, totalElements: body.totalElements, totalPages: body.totalPages }).to.eql(saved);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "No authenticated session",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{transactionsPath}}",
+            "auth": { "type": "noauth" }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401 with common error envelope', function () {",
+                  "  pm.response.to.have.status(401);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error.code).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Authenticated without permission",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{transactionsPath}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                { "key": "token", "value": "{{noPermissionToken}}", "type": "string" }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403 with common error envelope', function () {",
+                  "  pm.response.to.have.status(403);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error.code).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Validation errors (each request must return HTTP 400)",
+      "item": [
+        {
+          "name": "page is not numeric",
+          "request": { "method": "GET", "url": "{{baseUrl}}{{transactionsPath}}?page=abc" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 with clear common validation error', function () {",
+                  "  pm.response.to.have.status(400);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error.code).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.error.message).to.be.a('string').and.not.empty;",
+                  "  pm.expect(JSON.stringify(body)).not.to.match(/stacktrace|exception|internal server/i);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "page is negative",
+          "request": { "method": "GET", "url": "{{baseUrl}}{{transactionsPath}}?page=-1" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 with common validation error', function () { pm.response.to.have.status(400); pm.expect(pm.response.json().error.message).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "page is decimal",
+          "request": { "method": "GET", "url": "{{baseUrl}}{{transactionsPath}}?page=1.5" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 with common validation error', function () { pm.response.to.have.status(400); pm.expect(pm.response.json().error.message).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "size is not numeric",
+          "request": { "method": "GET", "url": "{{baseUrl}}{{transactionsPath}}?size=abc" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 with common validation error', function () { pm.response.to.have.status(400); pm.expect(pm.response.json().error.message).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "size is negative",
+          "request": { "method": "GET", "url": "{{baseUrl}}{{transactionsPath}}?size=-1" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 with common validation error', function () { pm.response.to.have.status(400); pm.expect(pm.response.json().error.message).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "size is decimal",
+          "request": { "method": "GET", "url": "{{baseUrl}}{{transactionsPath}}?size=1.5" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 with common validation error', function () { pm.response.to.have.status(400); pm.expect(pm.response.json().error.message).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "size is zero",
+          "request": { "method": "GET", "url": "{{baseUrl}}{{transactionsPath}}?size=0" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 with common validation error', function () { pm.response.to.have.status(400); pm.expect(pm.response.json().error.message).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "size exceeds maximum",
+          "request": { "method": "GET", "url": "{{baseUrl}}{{transactionsPath}}?size=101" },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400 with common validation error', function () { pm.response.to.have.status(400); pm.expect(pm.response.json().error.message).to.be.a('string').and.not.empty; });"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

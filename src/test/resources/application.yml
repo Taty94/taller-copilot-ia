@@ -1,0 +1,18 @@
+demo:
+  auth:
+    tokens:
+      - value: alice-test-token
+        user-id: user-alice
+        authorities:
+          - TRANSACTIONS_READ
+      - value: bob-test-token
+        user-id: user-bob
+        authorities:
+          - TRANSACTIONS_READ
+      - value: empty-test-token
+        user-id: user-empty
+        authorities:
+          - TRANSACTIONS_READ
+      - value: restricted-test-token
+        user-id: user-restricted
+        authorities: []
